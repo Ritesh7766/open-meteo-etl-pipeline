@@ -2,9 +2,8 @@
 
 import asyncio
 import logging
-from collections.abc import Callable, Coroutine
+from collections.abc import Coroutine
 from concurrent.futures import ThreadPoolExecutor
-from functools import wraps
 from typing import Any
 
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -35,13 +34,11 @@ def run_sync[T](coro: Coroutine[Any, Any, T]) -> T:
         return executor.submit(asyncio.run, coro).result()
 
 
-def with_logging[**P, R](
-    level: int = logging.INFO,
-) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    """Send open_meteo log records at level or above to stderr.
+def setup_logging(level: int = logging.INFO) -> None:
+    """Send open_meteo and script log records at level or above to stderr.
 
-    Decorate a script's main function with it. Only loggers named open_meteo
-    or open_meteo.* are configured; the root logger is left as it is.
+    Call once at the top of a pipeline script. Configures the ``open_meteo``
+    and ``__main__`` loggers without modifying the root logger.
 
     Parameters
     ----------
@@ -50,22 +47,13 @@ def with_logging[**P, R](
 
     Returns
     -------
-    decorator : Callable[[Callable[P, R]], Callable[P, R]]
-        Decorator that sets up logging before calling the wrapped function.
+    None
     """
-
-    def decorator(func: Callable[P, R]) -> Callable[P, R]:
-        @wraps(func)
-        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-            logger = logging.getLogger("open_meteo")
-            if len(logger.handlers) == 0:  # configure once per process
-                handler = logging.StreamHandler()
-                handler.setFormatter(logging.Formatter(LOG_FORMAT))
-                logger.addHandler(handler)
-                logger.propagate = False  # don't also print via the root logger
-            logger.setLevel(level)
-            return func(*args, **kwargs)
-
-        return wrapper
-
-    return decorator
+    for name in ("open_meteo", "__main__"):
+        logger = logging.getLogger(name)
+        if not logger.handlers:
+            handler = logging.StreamHandler()
+            handler.setFormatter(logging.Formatter(LOG_FORMAT))
+            logger.addHandler(handler)
+            logger.propagate = False
+        logger.setLevel(level)

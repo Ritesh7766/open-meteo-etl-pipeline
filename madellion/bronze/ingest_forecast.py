@@ -14,6 +14,9 @@ Ingest strategy
   location and forecast hour.
 """
 
+import logging
+import sys
+
 from delta.tables import DeltaTable
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
@@ -27,12 +30,19 @@ from pyspark.sql.types import (
 )
 
 from open_meteo.client import fetch_hourly_forecast
-from open_meteo.utils import run_sync
+from open_meteo.utils import run_sync, setup_logging
+
+setup_logging()
+logger = logging.getLogger(__name__)
+
+target_catalog = sys.argv[1]
 
 spark = SparkSession.builder.getOrCreate()
+spark.sql(f"USE CATALOG {target_catalog}")
+logger.info("Active catalog: %s", spark.catalog.currentCatalog())
 
-CITY_DIM_TABLE = "workspace.open_meteo.dim_city"
-BRONZE_TABLE = "workspace.open_meteo.bronze_hourly_forecast"
+CITY_DIM_TABLE = "open_meteo.dim_city"
+BRONZE_TABLE = "open_meteo.bronze_hourly_forecast"
 
 BRONZE_SCHEMA = StructType(
     [
@@ -77,9 +87,9 @@ HOURLY_FIELDS = (
 )
 
 # 1. Fetch forecasts for every city
-forecasts = run_sync(
-    fetch_hourly_forecast(spark.table(CITY_DIM_TABLE).select("latitude", "longitude").collect())
-)
+cities = spark.table(CITY_DIM_TABLE).select("latitude", "longitude").collect()
+logger.info("Fetching hourly forecasts for %d cities", len(cities))
+forecasts = run_sync(fetch_hourly_forecast(cities))
 
 # 2. One row per location and forecast hour
 staging = spark.createDataFrame([f.model_dump() for f in forecasts], STAGING_COLUMNS)
@@ -114,3 +124,4 @@ bronze = staging.select(
 (DeltaTable.createIfNotExists(spark).tableName(BRONZE_TABLE).addColumns(BRONZE_SCHEMA).execute())
 
 bronze.write.mode("append").saveAsTable(BRONZE_TABLE)
+logger.info("Appended forecasts to %s.%s", target_catalog, BRONZE_TABLE)

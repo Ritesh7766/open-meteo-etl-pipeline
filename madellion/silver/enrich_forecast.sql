@@ -8,7 +8,7 @@
 -- Adds    : hazard flags, local date and hour, lead time and rolling windows.
 --           Date and hour columns are in the city's local time.
 -- =============================================================================
-CREATE OR REPLACE TABLE workspace.open_meteo.silver_city_forecast_enriched
+CREATE OR REPLACE TABLE IDENTIFIER (:target_table)
 AS
 WITH base AS (
     SELECT /*+ BROADCAST (m) */
@@ -55,12 +55,12 @@ WITH base AS (
         (UNIX_TIMESTAMP(f.forecast_time) - UNIX_TIMESTAMP(f.fetched_at)) / 3600.0
         AS lead_hours
 
-    FROM workspace.open_meteo.silver_hourly_forecast AS f
-    INNER JOIN workspace.open_meteo.silver_city_grid_map AS m
+    FROM IDENTIFIER (:forecast_table) AS f
+    INNER JOIN IDENTIFIER (:grid_map_table) AS m
         ON
             f.latitude = m.fc_lat
             AND f.longitude = m.fc_lon
-    LEFT JOIN workspace.open_meteo.dim_weather_code AS d
+    LEFT JOIN IDENTIFIER (:weather_code_table) AS d
         ON f.weather_code = d.weather_code
 )
 

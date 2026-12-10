@@ -17,15 +17,25 @@ Load strategy
 """
 
 import logging
+import sys
 
 from pyspark.sql import SparkSession, Window
 from pyspark.sql import functions as F
 
+from open_meteo.utils import setup_logging
+
+setup_logging()
 log = logging.getLogger("open_meteo.silver")
 
-BRONZE_TABLE = "workspace.open_meteo.bronze_hourly_forecast"
-SILVER_TABLE = "workspace.open_meteo.silver_hourly_forecast"
-REJECTS_TABLE = "workspace.open_meteo.silver_hourly_forecast_rejects"
+target_catalog = sys.argv[1]
+
+spark = SparkSession.builder.getOrCreate()
+spark.sql(f"USE CATALOG {target_catalog}")
+log.info("Active catalog: %s", spark.catalog.currentCatalog())
+
+BRONZE_TABLE = "open_meteo.bronze_hourly_forecast"
+SILVER_TABLE = "open_meteo.silver_hourly_forecast"
+REJECTS_TABLE = "open_meteo.silver_hourly_forecast_rejects"
 
 EXPECTED_HOURS = 168  # 7 forecast days x 24 hours
 
@@ -39,7 +49,6 @@ IS_VALID = F.coalesce(
     F.lit(False),
 )
 
-spark = SparkSession.builder.getOrCreate()
 bronze = spark.table(BRONZE_TABLE)
 
 # 1. Keep the latest fetch of each city-hour

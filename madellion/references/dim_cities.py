@@ -19,6 +19,7 @@ Load strategy
 """
 
 import logging
+import sys
 
 from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession
@@ -32,14 +33,12 @@ from pyspark.sql.types import (
 )
 
 from open_meteo.client import geocode_cities
-from open_meteo.utils import run_sync, with_logging
+from open_meteo.utils import run_sync, setup_logging
 
+setup_logging()
 log = logging.getLogger("open_meteo.dim_city")
 
-CITY_LANDING_PATH = "/Volumes/workspace/open_meteo/landing/cities/"
-# Outside CITY_LANDING_PATH, so checkpoint writes do not fire the file trigger
-CHECKPOINT_PATH = "/Volumes/workspace/open_meteo/landing/_checkpoints/dim_city/"
-CITY_DIM_TABLE = "workspace.open_meteo.dim_city"
+CITY_DIM_TABLE = "open_meteo.dim_city"
 
 # Columns read from the uploaded files; any others are ignored
 INPUT_SCHEMA = StructType(
@@ -64,7 +63,6 @@ CITY_SCHEMA = StructType(
 )
 
 
-@with_logging()
 def merge_new_cities(batch: DataFrame, batch_id: int) -> None:
     """Geocode the cities of one Auto Loader batch and merge them into dim_city.
 
@@ -104,10 +102,16 @@ def merge_new_cities(batch: DataFrame, batch_id: int) -> None:
     )
 
 
-@with_logging()
 def main() -> None:
     """Load every city file not processed yet into dim_city."""
+    target_catalog = sys.argv[1]
+    landing_path = f"/Volumes/{target_catalog}/open_meteo/landing/cities/"
+    # Outside landing_path, so checkpoint writes do not fire the file trigger
+    checkpoint_path = f"/Volumes/{target_catalog}/open_meteo/landing/_checkpoints/dim_city/"
+
     spark = SparkSession.builder.getOrCreate()
+    spark.sql(f"USE CATALOG {target_catalog}")
+    log.info("Active catalog: %s", spark.catalog.currentCatalog())
 
     (
         DeltaTable.createIfNotExists(spark)
@@ -120,12 +124,12 @@ def main() -> None:
         spark.readStream.format("cloudFiles")
         .option("cloudFiles.format", "parquet")
         .schema(INPUT_SCHEMA)
-        .load(CITY_LANDING_PATH)
+        .load(landing_path)
     )
 
     query = (
         new_cities.writeStream.foreachBatch(merge_new_cities)
-        .option("checkpointLocation", CHECKPOINT_PATH)
+        .option("checkpointLocation", checkpoint_path)
         .trigger(availableNow=True)
         .start()
     )

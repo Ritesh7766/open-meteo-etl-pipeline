@@ -16,12 +16,26 @@ Load strategy
   of the WMO standard.
 """
 
+import logging
+import sys
+
 from delta.tables import DeltaTable
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import IntegerType, StringType, StructField, StructType
 
-TABLE = "workspace.open_meteo.dim_weather_code"
+from open_meteo.utils import setup_logging
+
+setup_logging()
+logger = logging.getLogger(__name__)
+
+target_catalog = sys.argv[1]
+
+spark = SparkSession.builder.getOrCreate()
+spark.sql(f"USE CATALOG {target_catalog}")
+logger.info("Active catalog: %s", spark.catalog.currentCatalog())
+
+TABLE = "open_meteo.dim_weather_code"
 
 # (weather_code, description, category, severity_rank)
 ROWS: list[tuple[int, str, str, int]] = [
@@ -64,8 +78,6 @@ SCHEMA = StructType(
     ]
 )
 
-spark = SparkSession.builder.getOrCreate()
-
 source = spark.createDataFrame(ROWS, SCHEMA)
 
 # Create the table once; a no-op on reruns
@@ -95,3 +107,4 @@ changed = (
     .whenNotMatchedInsertAll()
     .execute()
 )
+logger.info("Upserted %d weather codes into %s.%s", len(ROWS), target_catalog, TABLE)

@@ -33,7 +33,7 @@ from open_meteo.schemas import (
     HourlyForecastResponse,
 )
 
-log = logging.getLogger("open_meteo.dim_city")
+log = logging.getLogger(__name__)
 
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
@@ -104,7 +104,21 @@ async def get_with_retry(
             return response
         delay = _retry_delay(response, attempt)
         if delay > MAX_RETRY_WAIT:
+            log.warning(
+                "Retry-After %.1fs exceeds MAX_RETRY_WAIT (%ds) for %s; skipping retries",
+                delay,
+                MAX_RETRY_WAIT,
+                url,
+            )
             return response
+        log.warning(
+            "Retrying %s (HTTP %d) in %.1fs (attempt %d/%d)",
+            url,
+            response.status_code,
+            delay,
+            attempt + 1,
+            MAX_RETRIES,
+        )
         await asyncio.sleep(delay)
     return await client.get(url, params=params)
 
@@ -188,6 +202,7 @@ async def geocode_cities(
     """
     assert max_concurrency > 0, "max_concurrency must be positive"
     unique = list(dict.fromkeys(cities))
+    log.info("Geocoding %d unique cities", len(unique))
     sem = asyncio.Semaphore(max_concurrency)
     transport = AsyncHTTPTransport(retries=RETRIES)
     async with AsyncClient(transport=transport, timeout=TIMEOUT) as client:
@@ -205,6 +220,8 @@ async def geocode_cities(
             raise res
         else:
             out[city] = res
+    matched = sum(1 for match in out.values() if match is not None)
+    log.info("Geocoded %d/%d cities", matched, len(unique))
     return out
 
 
@@ -308,6 +325,11 @@ async def fetch_hourly_forecast(
     sem = asyncio.Semaphore(max_concurrency)
     transport = AsyncHTTPTransport(retries=RETRIES)
     batches = [list(b) for b in batched(locations, batch_size)]
+    log.info(
+        "Fetching hourly forecasts for %d unique locations in %d batches",
+        len(locations),
+        len(batches),
+    )
     async with AsyncClient(transport=transport, timeout=TIMEOUT) as client:
         outcomes = await asyncio.gather(
             *(fetch_hourly_forecast_batch(batch, client, sem) for batch in batches),
@@ -327,4 +349,5 @@ async def fetch_hourly_forecast(
             raise outcome
         else:
             results.extend(outcome)
+    log.info("Fetched %d/%d hourly forecasts", len(results), len(locations))
     return results

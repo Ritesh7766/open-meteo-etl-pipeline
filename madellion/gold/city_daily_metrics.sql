@@ -19,7 +19,7 @@
 --   - Later columns reuse earlier aliases (lateral column aliases), e.g.
 --     frost_day uses min_temperature_C.
 -- =============================================================================
-CREATE OR REPLACE TABLE workspace.open_meteo.gold_city_daily AS
+CREATE OR REPLACE TABLE IDENTIFIER (:target_table) AS
 SELECT
     -- Keys -------------------------------------------------------------------
     --   city identity, timezone, forecast grid point and city coordinates
@@ -101,7 +101,7 @@ SELECT
     ) AS comfortable_hours,
     try_divide(comfortable_hours, daytime_hours) AS comfort_score
 
-FROM workspace.open_meteo.silver_city_forecast_enriched
+FROM IDENTIFIER (:source_table)
 GROUP BY
     name,
     country,
