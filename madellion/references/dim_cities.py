@@ -141,7 +141,7 @@ def main() -> None:
     if len(progress) == 0:
         log.info("No new city files")
     for batch in progress:
-        log.info("Batch %d: %d rows", batch.batchId, batch.numInputRows)
+        log.info("Batch %d: %d rows", batch["batchId"], batch["numInputRows"])
 
 
 if __name__ == "__main__":
