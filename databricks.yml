@@ -17,8 +17,8 @@ variables:
 artifacts:
   open_meteo_whl:
     type: whl
-    build: pypa
     path: .
+    build: rm -rf dist && pip wheel --no-deps -w dist .
 
 sync:
   exclude:
