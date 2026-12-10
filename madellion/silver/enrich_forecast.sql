@@ -12,11 +12,9 @@ CREATE OR REPLACE TABLE workspace.open_meteo.silver_city_forecast_enriched
 AS
 WITH base AS (
     SELECT /*+ BROADCAST (m) */
-        -- City attributes (silver_city_grid_map) -----------------------------
+        -- City & grid attributes (silver_city_grid_map) ----------------------
         m.name,
         m.country,
-        m.latitude,
-        m.longitude,
         m.timezone,
         m.fc_lat,
         m.fc_lon,
@@ -29,7 +27,6 @@ WITH base AS (
         f.apparent_temperature,
         f.precipitation,
         f.wind_speed_10m,
-        -- Add any remaining columns from silver_hourly_forecast here
 
         -- Weather code lookup (dim_weather_code) -----------------------------
         d.description AS weather_description,
@@ -65,32 +62,7 @@ WITH base AS (
 )
 
 SELECT
-    name,
-    country,
-    latitude,
-    longitude,
-    timezone,
-    fc_lat,
-    fc_lon,
-    forecast_time,
-    fetched_at,
-    weather_code,
-    temperature_2m,
-    apparent_temperature,
-    precipitation,
-    wind_speed_10m,
-    weather_description,
-    weather_category,
-    feels_like_delta,
-    is_precipitating,
-    is_heavy_rain,
-    is_freezing,
-    is_extreme_heat,
-    is_high_wind,
-    forecast_date,
-    forecast_hour,
-    is_weekend,
-    lead_hours,
+    *,
 
     -- Rolling windows, per city in time order --------------------------------
     SUM(precipitation) OVER w3 AS precip_next_3h,
