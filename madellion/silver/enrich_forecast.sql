@@ -13,9 +13,15 @@ AS
 WITH base AS (
     SELECT /*+ BROADCAST (m) */
         -- City & grid attributes (silver_city_grid_map) ----------------------
+        m.id,
+        m.country_id,
         m.name,
         m.country,
+        m.country_code,
         m.timezone,
+        m.city_lat,
+        m.city_lon,
+        m.elevation,
         m.fc_lat,
         m.fc_lon,
 
