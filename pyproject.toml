@@ -19,6 +19,7 @@ dev = [
     "ruff",
     "mypy",
     "sqlfluff",
+    "delta-spark",
     "pytest",
     "pytest-asyncio",
     "databricks-sdk",
