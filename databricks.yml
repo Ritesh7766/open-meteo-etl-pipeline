@@ -9,6 +9,8 @@ variables:
     description: SQL warehouse ID resolved by name in the target workspace
     lookup:
       warehouse: Serverless Starter Warehouse
+  target_schema:
+    description: Target Unity Catalog schema
   landing_cities_path:
     description: Unity Catalog Volume path watched for new city Parquet files
   checkpoint_path:
@@ -31,15 +33,17 @@ targets:
     mode: development
     default: true
     workspace:
-      profile: open-meteo-dev
+      profile: open-meteo
     variables:
-      landing_cities_path: /Volumes/workspace/open_meteo/landing_dev/cities/
-      checkpoint_path: /Volumes/workspace/open_meteo/landing_dev/_checkpoints/dim_city/
+      target_schema: open_meteo_dev
+      landing_cities_path: /Volumes/workspace/open_meteo_dev/landing/cities/
+      checkpoint_path: /Volumes/workspace/open_meteo_dev/landing/_checkpoints/dim_city/
 
   prod:
     mode: production
     workspace:
-      profile: open-meteo-prod
+      profile: open-meteo
     variables:
-      landing_cities_path: /Volumes/workspace/open_meteo/landing_prod/cities/
-      checkpoint_path: /Volumes/workspace/open_meteo/landing_prod/_checkpoints/dim_city/
+      target_schema: open_meteo
+      landing_cities_path: /Volumes/workspace/open_meteo/landing/cities/
+      checkpoint_path: /Volumes/workspace/open_meteo/landing/_checkpoints/dim_city/
