@@ -19,7 +19,7 @@ resources:
           spec:
             client: "3"
             dependencies:
-              - ../.databricks/bundle/${bundle.target}/artifacts/*.whl
+              - ../dist/*.whl
       tasks:
         - task_key: bronze_ingest_hourly_forecast
           environment_key: default
@@ -157,7 +157,7 @@ resources:
           spec:
             client: "3"
             dependencies:
-              - ../.databricks/bundle/${bundle.target}/artifacts/*.whl
+              - ../dist/*.whl
       tasks:
         - task_key: create_dim_city
           environment_key: default
@@ -182,7 +182,7 @@ resources:
           spec:
             client: "3"
             dependencies:
-              - ../.databricks/bundle/${bundle.target}/artifacts/*.whl
+              - ../dist/*.whl
       tasks:
         - task_key: create_dim_weather_code
           environment_key: default
