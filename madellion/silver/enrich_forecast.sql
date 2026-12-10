@@ -12,19 +12,6 @@ CREATE OR REPLACE TABLE workspace.open_meteo.silver_city_forecast_enriched
 AS
 WITH base AS (
     SELECT /*+ BROADCAST (m) */
-        -- City & grid attributes (silver_city_grid_map) ----------------------
-        m.id,
-        m.country_id,
-        m.name,
-        m.country,
-        m.country_code,
-        m.timezone,
-        m.city_lat,
-        m.city_lon,
-        m.elevation,
-        m.fc_lat,
-        m.fc_lon,
-
         -- Forecast metrics (silver_hourly_forecast) --------------------------
         f.forecast_time,
         f.fetched_at,
@@ -33,6 +20,16 @@ WITH base AS (
         f.apparent_temperature,
         f.precipitation,
         f.wind_speed_10m,
+
+        -- City & grid attributes (silver_city_grid_map) ----------------------
+        m.name,
+        m.country,
+        m.timezone,
+        m.city_lat,
+        m.city_lon,
+        m.fc_lat,
+        m.fc_lon,
+        m.distance_km,
 
         -- Weather code lookup (dim_weather_code) -----------------------------
         d.description AS weather_description,
@@ -68,7 +65,38 @@ WITH base AS (
 )
 
 SELECT
-    *,
+    -- Forecast metrics -------------------------------------------------------
+    forecast_time,
+    fetched_at,
+    weather_code,
+    temperature_2m,
+    apparent_temperature,
+    precipitation,
+    wind_speed_10m,
+
+    -- City & grid attributes -------------------------------------------------
+    name,
+    country,
+    timezone,
+    city_lat,
+    city_lon,
+    fc_lat,
+    fc_lon,
+    distance_km,
+
+    -- Enriched columns -------------------------------------------------------
+    weather_description,
+    weather_category,
+    feels_like_delta,
+    is_precipitating,
+    is_heavy_rain,
+    is_freezing,
+    is_extreme_heat,
+    is_high_wind,
+    forecast_date,
+    forecast_hour,
+    is_weekend,
+    lead_hours,
 
     -- Rolling windows, per city in time order --------------------------------
     SUM(precipitation) OVER w3 AS precip_next_3h,
