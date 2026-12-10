@@ -1,17 +1,37 @@
-"""Geocode cities and fetch their hourly forecasts from the Open-Meteo APIs."""
+"""Async client for the Open-Meteo geocoding and forecast APIs.
+
+Author: Ritesh Saha
+
+How it works
+------------
+- ``geocode_cities`` resolves city names to coordinates, timezone and
+  elevation, one request per city.
+- ``fetch_hourly_forecast`` fetches hourly forecasts, sending up to
+  ``BATCH_SIZE`` locations per request.
+- Requests run concurrently on one shared HTTP client, capped at
+  ``MAX_CONCURRENCY`` by a semaphore.
+- Rate limits (429) and server errors (5xx) are retried with exponential
+  backoff, honouring ``Retry-After``.
+- A failed city or batch is logged and skipped, so one bad request doesn't
+  fail the whole run. Any other error is raised.
+"""
 
 import asyncio
 import logging
 import random
-from collections.abc import Sequence
+from collections.abc import Iterable
 from itertools import batched
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TypeAlias
 
 from httpx import AsyncClient, AsyncHTTPTransport, HTTPError, HTTPStatusError, Response
 from pydantic import TypeAdapter, ValidationError
 
 from open_meteo.exceptions import ForecastError, OpenMeteoError
-from open_meteo.schemas import GeocodingResponse, GeocodingResult, HourlyForecastResponse
+from open_meteo.schemas import (
+    GeocodingResponse,
+    GeocodingResult,
+    HourlyForecastResponse,
+)
 
 log = logging.getLogger("open_meteo.dim_city")
 
@@ -35,36 +55,8 @@ HOURLY_VARIABLES = ",".join(
 )
 HOURLY_FORECASTS = TypeAdapter(list[HourlyForecastResponse])
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
-
-
-class City(NamedTuple):
-    """A city to geocode.
-
-    Attributes
-    ----------
-    name : str
-        City name, e.g. ``"Kolkata"``.
-    country_code : str
-        ISO-3166-1 alpha-2 country code, e.g. ``"IN"``.
-    """
-
-    name: str
-    country_code: str
-
-
-class Location(NamedTuple):
-    """A point to request a forecast for.
-
-    Attributes
-    ----------
-    latitude : float
-        WGS84 latitude in decimal degrees.
-    longitude : float
-        WGS84 longitude in decimal degrees.
-    """
-
-    latitude: float
-    longitude: float
+City: TypeAlias = tuple[str, str]  # name, country code
+Location: TypeAlias = tuple[float, float] # Lat, Long
 
 
 def _format_error(base: str, exc: HTTPError | ValidationError) -> str:
@@ -146,12 +138,13 @@ async def fetch_city_location(
     """
     async with sem:
         try:
+            name, country_code = city
             response = await get_with_retry(
                 client,
                 GEOCODING_URL,
                 params={
-                    "name": city.name,
-                    "countryCode": city.country_code,
+                    "name": name,
+                    "countryCode": country_code,
                     "count": 1,
                     "language": "en",
                 },
@@ -166,7 +159,7 @@ async def fetch_city_location(
 
 
 async def geocode_cities(
-    cities: list[City],
+    cities: Iterable[City],
     *,
     max_concurrency: int = MAX_CONCURRENCY,
 ) -> dict[City, GeocodingResult | None]:
@@ -177,7 +170,7 @@ async def geocode_cities(
 
     Parameters
     ----------
-    cities : list[City]
+    cities : Iterable[City]
         Cities to geocode.
     max_concurrency : int, default=MAX_CONCURRENCY
         Maximum number of lookups in flight at once.
@@ -218,7 +211,7 @@ async def geocode_cities(
 
 
 async def fetch_hourly_forecast_batch(
-    locations: Sequence[Location],
+    locations: list[Location],
     client: AsyncClient,
     sem: asyncio.Semaphore,
 ) -> list[HourlyForecastResponse]:
@@ -226,7 +219,7 @@ async def fetch_hourly_forecast_batch(
 
     Parameters
     ----------
-    locations : Sequence[Location]
+    locations : list[Location]
         The locations to fetch.
     client : AsyncClient
         The HTTP client used for the request.
@@ -253,8 +246,8 @@ async def fetch_hourly_forecast_batch(
                 client,
                 FORECAST_URL,
                 params={
-                    "latitude": ",".join(str(loc.latitude) for loc in locations),
-                    "longitude": ",".join(str(loc.longitude) for loc in locations),
+                    "latitude": ",".join(str(lat) for lat, _ in locations),
+                    "longitude": ",".join(str(lon) for _, lon in locations),
                     "hourly": HOURLY_VARIABLES,
                     "temperature_unit": "celsius",
                     "wind_speed_unit": "ms",
@@ -276,7 +269,7 @@ async def fetch_hourly_forecast_batch(
 
 
 async def fetch_hourly_forecast(
-    locations: Sequence[Location],
+    locations: Iterable[Location],
     *,
     batch_size: int = BATCH_SIZE,
     max_concurrency: int = MAX_CONCURRENCY,
@@ -290,7 +283,7 @@ async def fetch_hourly_forecast(
 
     Parameters
     ----------
-    locations : Sequence[Location]
+    locations : Iterable[Location]
         The locations to fetch.
     batch_size : int, default=BATCH_SIZE
         Number of locations sent in each request.

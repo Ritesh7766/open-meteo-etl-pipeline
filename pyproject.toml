@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "open-meteo-etl"
 version = "0.1.0"
@@ -6,6 +10,7 @@ requires-python = ">=3.12"
 dependencies = [
     "httpx",
     "pydantic>=2",
+    "pyarrow",
 ]
 
 [project.optional-dependencies]
@@ -13,13 +18,19 @@ dev = [
     "black",
     "ruff",
     "mypy",
+    "sqlfluff",
     "pytest",
     "pytest-asyncio",
+    "databricks-sdk",
+    "pre-commit",
 ]
 
 [tool.setuptools]
-packages = ["open_meteo_etl"]
+packages = ["open_meteo"]
 
+# -----------------------------------------------------------------------------
+# Python formatting and linting
+# -----------------------------------------------------------------------------
 [tool.black]
 line-length = 88
 target-version = ["py312"]
@@ -32,8 +43,11 @@ target-version = "py312"
 select = ["F", "E", "W", "I"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["open_meteo_etl"]
+known-first-party = ["open_meteo"]
 
+# -----------------------------------------------------------------------------
+# Type checking
+# -----------------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
@@ -46,7 +60,29 @@ warn_return_any = true
 warn_unreachable = true
 warn_unused_ignores = true
 ignore_missing_imports = true
+# Notebooks use top-level `await` (valid in Databricks, not in plain Python)
+disable_error_code = ["top-level-await"]
 
+# -----------------------------------------------------------------------------
+# SQL formatting and linting
+# -----------------------------------------------------------------------------
+[tool.sqlfluff.core]
+dialect = "sparksql"
+templater = "placeholder"
+max_line_length = 100
+
+# Values for :named parameters, used only while linting
+[tool.sqlfluff.templater.placeholder]
+param_style = "colon"
+source_table = "'workspace.open_meteo.gold_city_daily'"
+target_table = "'workspace.open_meteo.gold_city_daily_ranking'"
+
+[tool.sqlfluff.rules.capitalisation.keywords]
+capitalisation_policy = "upper"
+
+# -----------------------------------------------------------------------------
+# Tests
+# -----------------------------------------------------------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
