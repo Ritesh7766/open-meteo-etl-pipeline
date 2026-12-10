@@ -131,7 +131,7 @@ resources:
         table_update:
           table_names:
             - ${var.target_catalog}.open_meteo.dim_city
-          wait_after_last_change_seconds: 30
+          wait_after_last_change_seconds: 65
       tasks:
         - task_key: trigger_weather_forecast_etl
           run_job_task:
@@ -151,7 +151,7 @@ resources:
       trigger:
         file_arrival:
           url: ${var.landing_cities_path}
-          wait_after_last_change_seconds: 30
+          wait_after_last_change_seconds: 65
       environments:
         - environment_key: default
           spec:
