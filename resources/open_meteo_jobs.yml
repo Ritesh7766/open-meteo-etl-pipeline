@@ -1,6 +1,6 @@
 resources:
   jobs:
-    # 1. Main ETL DAG — runs every day at 00:00 UTC
+    # 1. Main ETL DAG — runs daily at 00:00 UTC
     meteo_weather_forecast_etl:
       name: "[${bundle.target}] meteo-weather-forecast-etl"
       schedule:
@@ -17,6 +17,8 @@ resources:
           environment_key: default
           spark_python_task:
             python_file: ../madellion/bronze/ingest_forecast.py
+            parameters:
+              - ${var.target_schema}
 
         - task_key: silver_dedup_hourly_forecast
           depends_on:
@@ -24,6 +26,8 @@ resources:
           environment_key: default
           spark_python_task:
             python_file: ../madellion/silver/dedup_forecast.py
+            parameters:
+              - ${var.target_schema}
 
         - task_key: silver_map_to_nearest_city
           depends_on:
@@ -31,6 +35,8 @@ resources:
           environment_key: default
           spark_python_task:
             python_file: ../madellion/silver/map_city_to_grid.py
+            parameters:
+              - ${var.target_schema}
 
         - task_key: silver_merge_enriched_forecast
           depends_on:
@@ -40,6 +46,8 @@ resources:
             warehouse_id: ${var.warehouse_id}
             file:
               path: ../madellion/silver/enrich_forecast.sql
+            parameters:
+              target_schema: ${var.target_schema}
 
         - task_key: gold_daily_metrics
           depends_on:
@@ -48,6 +56,8 @@ resources:
             warehouse_id: ${var.warehouse_id}
             file:
               path: ../madellion/gold/city_daily_metrics.sql
+            parameters:
+              target_schema: ${var.target_schema}
 
         - task_key: gold_daily_rankings
           depends_on:
@@ -57,8 +67,8 @@ resources:
             file:
               path: ../madellion/gold/city_rankings.sql
             parameters:
-              source_table: workspace.open_meteo.gold_city_daily
-              target_table: workspace.open_meteo.gold_city_daily_ranking
+              source_table: workspace.${var.target_schema}.gold_city_daily
+              target_table: workspace.${var.target_schema}.gold_city_daily_ranking
 
         - task_key: gold_weekly_metrics
           depends_on:
@@ -67,6 +77,8 @@ resources:
             warehouse_id: ${var.warehouse_id}
             file:
               path: ../madellion/gold/city_weekly_metrics.sql
+            parameters:
+              target_schema: ${var.target_schema}
 
         - task_key: gold_weekly_rankings
           depends_on:
@@ -76,24 +88,24 @@ resources:
             file:
               path: ../madellion/gold/city_rankings.sql
             parameters:
-              source_table: workspace.open_meteo.gold_city_weekly
-              target_table: workspace.open_meteo.gold_city_weekly_ranking
+              source_table: workspace.${var.target_schema}.gold_city_weekly
+              target_table: workspace.${var.target_schema}.gold_city_weekly_ranking
 
-    # 2. Table-update trigger — runs the ETL job whenever dim_city updates
+    # 2. Table-update trigger — runs main ETL when dim_city changes
     meteo_forecast_on_city_update:
       name: "[${bundle.target}] meteo-forecast-on-city-update"
       trigger:
         table_update:
           table_names:
-            - workspace.open_meteo.dim_city
+            - workspace.${var.target_schema}.dim_city
       tasks:
         - task_key: trigger_weather_forecast_etl
           run_job_task:
             job_id: ${resources.jobs.meteo_weather_forecast_etl.id}
 
-    # 3. References job — triggered on Parquet upload to the landing Volume
-    open_meteo_references:
-      name: "[${bundle.target}] open-meteo-references"
+    # 3. File-arrival trigger — loads dim_city only when Parquet lands in Volume
+    open_meteo_dim_city:
+      name: "[${bundle.target}] open-meteo-dim-city"
       trigger:
         file_arrival:
           url: ${var.landing_cities_path}
@@ -108,8 +120,24 @@ resources:
           environment_key: default
           spark_python_task:
             python_file: ../madellion/references/dim_cities.py
+            parameters:
+              - ${var.target_schema}
+              - ${var.landing_cities_path}
+              - ${var.checkpoint_path}
 
+    # 4. Static seed job — no trigger, run once manually per target
+    open_meteo_dim_weather_code:
+      name: "[${bundle.target}] open-meteo-dim-weather-code"
+      environments:
+        - environment_key: default
+          spec:
+            client: "3"
+            dependencies:
+              - ../dist/*.whl
+      tasks:
         - task_key: create_dim_weather_code
           environment_key: default
           spark_python_task:
             python_file: ../madellion/references/dim_weather_code.py
+            parameters:
+              - ${var.target_schema}
