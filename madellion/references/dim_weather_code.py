@@ -18,41 +18,41 @@ Load strategy
 
 from delta.tables import DeltaTable
 from pyspark.sql import SparkSession
-from pyspark.sql.types import IntegerType, StringType, StructField, StructType
 from pyspark.sql import functions as F
+from pyspark.sql.types import IntegerType, StringType, StructField, StructType
 
 TABLE = "workspace.open_meteo.dim_weather_code"
 
 # (weather_code, description, category, severity_rank)
 ROWS: list[tuple[int, str, str, int]] = [
-    (0,  "Clear sky",                     "clear",        0),
-    (1,  "Mainly clear",                  "clear",        0),
-    (2,  "Partly cloudy",                 "cloudy",       1),
-    (3,  "Overcast",                      "cloudy",       1),
-    (45, "Fog",                           "fog",          2),
-    (48, "Depositing rime fog",           "fog",          3),
-    (51, "Light drizzle",                 "drizzle",      1),
-    (53, "Moderate drizzle",              "drizzle",      2),
-    (55, "Dense drizzle",                 "drizzle",      3),
-    (56, "Light freezing drizzle",        "drizzle",      3),
-    (57, "Dense freezing drizzle",        "drizzle",      4),
-    (61, "Slight rain",                   "rain",         2),
-    (63, "Moderate rain",                 "rain",         3),
-    (65, "Heavy rain",                    "rain",         4),
-    (66, "Light freezing rain",           "rain",         4),
-    (67, "Heavy freezing rain",           "rain",         5),
-    (71, "Slight snow fall",              "snow",         2),
-    (73, "Moderate snow fall",            "snow",         3),
-    (75, "Heavy snow fall",               "snow",         4),
-    (77, "Snow grains",                   "snow",         2),
-    (80, "Slight rain showers",           "rain",         2),
-    (81, "Moderate rain showers",         "rain",         3),
-    (82, "Violent rain showers",          "rain",         4),
-    (85, "Slight snow showers",           "snow",         3),
-    (86, "Heavy snow showers",            "snow",         4),
-    (95, "Thunderstorm",                  "thunderstorm", 4),
+    (0, "Clear sky", "clear", 0),
+    (1, "Mainly clear", "clear", 0),
+    (2, "Partly cloudy", "cloudy", 1),
+    (3, "Overcast", "cloudy", 1),
+    (45, "Fog", "fog", 2),
+    (48, "Depositing rime fog", "fog", 3),
+    (51, "Light drizzle", "drizzle", 1),
+    (53, "Moderate drizzle", "drizzle", 2),
+    (55, "Dense drizzle", "drizzle", 3),
+    (56, "Light freezing drizzle", "drizzle", 3),
+    (57, "Dense freezing drizzle", "drizzle", 4),
+    (61, "Slight rain", "rain", 2),
+    (63, "Moderate rain", "rain", 3),
+    (65, "Heavy rain", "rain", 4),
+    (66, "Light freezing rain", "rain", 4),
+    (67, "Heavy freezing rain", "rain", 5),
+    (71, "Slight snow fall", "snow", 2),
+    (73, "Moderate snow fall", "snow", 3),
+    (75, "Heavy snow fall", "snow", 4),
+    (77, "Snow grains", "snow", 2),
+    (80, "Slight rain showers", "rain", 2),
+    (81, "Moderate rain showers", "rain", 3),
+    (82, "Violent rain showers", "rain", 4),
+    (85, "Slight snow showers", "snow", 3),
+    (86, "Heavy snow showers", "snow", 4),
+    (95, "Thunderstorm", "thunderstorm", 4),
     (96, "Thunderstorm with slight hail", "thunderstorm", 5),
-    (99, "Thunderstorm with heavy hail",  "thunderstorm", 5),
+    (99, "Thunderstorm with heavy hail", "thunderstorm", 5),
 ]
 
 SCHEMA = StructType(

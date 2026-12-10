@@ -21,7 +21,7 @@ import logging
 import random
 from collections.abc import Iterable
 from itertools import batched
-from typing import Any, NamedTuple, TypeAlias
+from typing import Any, TypeAlias
 
 from httpx import AsyncClient, AsyncHTTPTransport, HTTPError, HTTPStatusError, Response
 from pydantic import TypeAdapter, ValidationError
@@ -53,10 +53,10 @@ HOURLY_VARIABLES = ",".join(
         "apparent_temperature",
     )
 )
-HOURLY_FORECASTS = TypeAdapter(list[HourlyForecastResponse])
+HOURLY_FORECASTS: TypeAdapter = TypeAdapter(list[HourlyForecastResponse])
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 City: TypeAlias = tuple[str, str]  # name, country code
-Location: TypeAlias = tuple[float, float] # Lat, Long
+Location: TypeAlias = tuple[float, float]  # Lat, Long
 
 
 def _format_error(base: str, exc: HTTPError | ValidationError) -> str:
@@ -152,9 +152,7 @@ async def fetch_city_location(
             response.raise_for_status()
             data = GeocodingResponse.model_validate_json(response.content)
         except (HTTPError, ValidationError) as exc:
-            raise OpenMeteoError(
-                _format_error(f"Geocoding failed for {city}", exc)
-            ) from exc
+            raise OpenMeteoError(_format_error(f"Geocoding failed for {city}", exc)) from exc
     return data.results[0] if data.results else None
 
 

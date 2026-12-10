@@ -19,7 +19,6 @@ Load strategy
 """
 
 import logging
-from itertools import starmap
 
 from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession
@@ -66,6 +65,7 @@ CITY_SCHEMA = StructType(
     ]
 )
 
+
 def merge_new_cities(batch: DataFrame, batch_id: int) -> None:
     """Geocode the cities of one Auto Loader batch and merge them into dim_city.
 
@@ -102,6 +102,7 @@ def merge_new_cities(batch: DataFrame, batch_id: int) -> None:
         .whenNotMatchedInsertAll()
         .execute()
     )
+
 
 def main() -> None:
     """Load every city file not processed yet into dim_city."""

@@ -30,17 +30,31 @@ packages = ["open_meteo"]
 
 # -----------------------------------------------------------------------------
 # Python formatting and linting
+# experiments/ is scratch work, not prod: excluded from every tool below
 # -----------------------------------------------------------------------------
 [tool.black]
-line-length = 88
+line-length = 100
 target-version = ["py312"]
+force-exclude = '''
+/(
+  experiments
+)/
+'''
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["experiments"]
+force-exclude = true
+# Globals that Databricks injects into notebooks
+builtins = ["spark", "dbutils", "display"]
 
 [tool.ruff.lint]
 select = ["F", "E", "W", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+# Imports mid-notebook are normal
+"madellion/**" = ["E402"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["open_meteo"]
@@ -51,6 +65,7 @@ known-first-party = ["open_meteo"]
 [tool.mypy]
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
+exclude = ["^experiments/"]
 check_untyped_defs = true
 no_implicit_optional = true
 strict_optional = true
@@ -65,9 +80,11 @@ disable_error_code = ["top-level-await"]
 
 # -----------------------------------------------------------------------------
 # SQL formatting and linting
+# sqlfluff cannot exclude paths from pyproject.toml: put `experiments/`
+# in a .sqlfluffignore file at the repo root
 # -----------------------------------------------------------------------------
 [tool.sqlfluff.core]
-dialect = "sparksql"
+dialect = "databricks"
 templater = "placeholder"
 max_line_length = 100
 

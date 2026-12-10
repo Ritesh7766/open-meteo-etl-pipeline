@@ -48,8 +48,7 @@ nearest = (
     .withColumn(
         "distance_km",
         F.expr(
-            "st_distancesphere(st_point(longitude, latitude), "
-            "st_point(fc_lon, fc_lat)) / 1000.0"
+            "st_distancesphere(st_point(longitude, latitude), " "st_point(fc_lon, fc_lat)) / 1000.0"
         ),
     )
     .groupBy("id", "name", "country", "country_id", "latitude", "longitude", "timezone")

@@ -26,7 +26,7 @@ from pyspark.sql.types import (
     TimestampType,
 )
 
-from open_meteo.client import Location, fetch_hourly_forecast
+from open_meteo.client import fetch_hourly_forecast
 from open_meteo.utils import run_sync
 
 spark = SparkSession.builder.getOrCreate()
@@ -77,9 +77,9 @@ HOURLY_FIELDS = (
 )
 
 # 1. Fetch forecasts for every city
-forecasts = run_sync(fetch_hourly_forecast(
-    spark.table(CITY_DIM_TABLE).select("latitude", "longitude").collect()
-))
+forecasts = run_sync(
+    fetch_hourly_forecast(spark.table(CITY_DIM_TABLE).select("latitude", "longitude").collect())
+)
 
 # 2. One row per location and forecast hour
 staging = spark.createDataFrame([f.model_dump() for f in forecasts], STAGING_COLUMNS)
@@ -111,11 +111,6 @@ bronze = staging.select(
 )
 
 # 3. Append to bronze (columns matched by name)
-(
-    DeltaTable.createIfNotExists(spark)
-    .tableName(BRONZE_TABLE)
-    .addColumns(BRONZE_SCHEMA)
-    .execute()
-)
+(DeltaTable.createIfNotExists(spark).tableName(BRONZE_TABLE).addColumns(BRONZE_SCHEMA).execute())
 
 bronze.write.mode("append").saveAsTable(BRONZE_TABLE)

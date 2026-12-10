@@ -1,5 +1,4 @@
 import asyncio
-
 from collections.abc import Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, TypeVar
