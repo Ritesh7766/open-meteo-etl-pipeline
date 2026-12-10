@@ -41,6 +41,7 @@ targets:
     mode: production
     workspace:
       profile: open-meteo
+      root_path: /Workspace/Users/riteshsaha214@gmail.com/.bundle/${bundle.name}/${bundle.target}
     variables:
       target_catalog: open_meteo_prod
       landing_cities_path: /Volumes/open_meteo_prod/open_meteo/landing/cities/
