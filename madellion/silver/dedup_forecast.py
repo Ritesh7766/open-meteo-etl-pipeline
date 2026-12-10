@@ -1,77 +1,67 @@
-"""Silver: map each city to its nearest forecast grid point.
+"""Silver: clean and deduplicate the hourly forecasts.
 
 Author: Ritesh Saha
 
-Open-Meteo snaps each requested location to its model grid, so forecasts come
-back with the grid point's coordinates, not the city's. This table links each
-city to its nearest grid point, so forecasts can be joined to cities.
+Keeps the latest fetch of each city-hour from bronze and splits it into valid
+rows (silver) and rows that fail the range checks (rejects).
 
 Load strategy
 -------------
-- Full refresh: the table is overwritten on every run.
-- Candidates: each grid point is expanded to its H3 cell and neighbours, and
-  broadcast-joined to the city's H3 cell, so dim_city is never shuffled.
-- Nearest: among the candidates, the grid point with the smallest exact
-  distance is kept.
+- Full refresh: both tables are overwritten from bronze on every run.
+- Dedup: one row per latitude, longitude and forecast_time, from the latest
+  fetched_at.
+- Validation: out-of-range or missing values go to the rejects table instead
+  of being dropped.
+- Completeness: logs a warning for any fetch that does not have the expected
+  168 hours (7 days x 24).
 """
 
-from pyspark.sql import SparkSession
+import logging
+
+from pyspark.sql import SparkSession, Window
 from pyspark.sql import functions as F
 
-RES = 5  # ~12.8 km guaranteed 1-ring radius (covers 3–6 km API grid snap)
-K = 1
+log = logging.getLogger("open_meteo.silver")
+
+BRONZE_TABLE = "workspace.open_meteo.bronze_hourly_forecast"
+SILVER_TABLE = "workspace.open_meteo.silver_hourly_forecast"
+REJECTS_TABLE = "workspace.open_meteo.silver_hourly_forecast_rejects"
+
+EXPECTED_HOURS = 168  # 7 forecast days x 24 hours
+
+# NULL in any check makes the row invalid
+IS_VALID = F.coalesce(
+    F.col("temperature_2m").between(-90, 60)
+    & F.col("apparent_temperature").between(-100, 70)
+    & (F.col("precipitation") >= 0)
+    & (F.col("wind_speed_10m") >= 0)
+    & F.col("weather_code").isNotNull(),
+    F.lit(False),
+)
 
 spark = SparkSession.builder.getOrCreate()
+bronze = spark.table(BRONZE_TABLE)
 
-# 1. Explode the smaller unique grid-locations table (7x) and broadcast it
-fc = spark.table("workspace.open_meteo.silver_hourly_forecast")
-locs_c = (
-    fc.select(
-        F.col("latitude").alias("fc_lat"),
-        F.col("longitude").alias("fc_lon"),
-    )
-    .distinct()
-    .withColumn(
-        "nbr",
-        F.explode(F.expr(f"h3_kring(h3_longlatash3(fc_lon, fc_lat, {RES}), {K})")),
-    )
+# 1. Keep the latest fetch of each city-hour
+latest_first = Window.partitionBy("latitude", "longitude", "forecast_time").orderBy(
+    F.col("fetched_at").desc()
+)
+deduped = (
+    bronze.withColumn("_rn", F.row_number().over(latest_first))
+    .filter(F.col("_rn") == 1)
+    .drop("_rn")
 )
 
-# 2. Keep dim_city at 1x rows
-city_c = spark.table("workspace.open_meteo.dim_city").withColumn(
-    "cell", F.expr(f"h3_longlatash3(longitude, latitude, {RES})")
-)
+# 2. Split into valid rows and rejects
+deduped.filter(IS_VALID).write.mode("overwrite").saveAsTable(SILVER_TABLE)
+deduped.filter(~IS_VALID).write.mode("overwrite").saveAsTable(REJECTS_TABLE)
 
-# 3. Broadcast hash join (zero shuffle on dim_city) + exact distance tie-breaker
-nearest = (
-    city_c.join(F.broadcast(locs_c), city_c.cell == locs_c.nbr, how="inner")
-    .withColumn(
-        "distance_km",
-        F.expr(
-            "st_distancesphere(st_point(longitude, latitude), " "st_point(fc_lon, fc_lat)) / 1000.0"
-        ),
-    )
-    .groupBy("id", "name", "country", "country_id", "latitude", "longitude", "timezone")
-    .agg(
-        F.min_by(
-            F.struct("distance_km", "fc_lat", "fc_lon"),
-            "distance_km",
-        ).alias("best")
-    )
-    .select(
-        "name",
-        "country",
-        "timezone",
-        F.col("latitude").alias("city_lat"),
-        F.col("longitude").alias("city_lon"),
-        "best.fc_lat",
-        "best.fc_lon",
-        "best.distance_km",
-    )
+# 3. Warn about fetches with missing or extra hours
+incomplete = (
+    bronze.groupBy("latitude", "longitude", "fetched_at")
+    .agg(F.count("*").alias("hours"))
+    .filter(F.col("hours") != EXPECTED_HOURS)
+    .collect()
 )
-
-(
-    nearest.write.format("delta")
-    .mode("overwrite")
-    .saveAsTable("workspace.open_meteo.silver_city_grid_map")
-)
+if len(incomplete) > 0:
+    log.warning("Fetches with unexpected hour counts: %s", incomplete)

@@ -32,17 +32,14 @@ from pyspark.sql.types import (
 )
 
 from open_meteo.client import geocode_cities
-from open_meteo.utils import run_sync
+from open_meteo.utils import run_sync, with_logging
 
 log = logging.getLogger("open_meteo.dim_city")
 
-spark = SparkSession.builder.getOrCreate()
-
-CITY_LANDING_PATH = "/Volumes/workspace/open_meteo/landing/"
-# Outside LANDING_PATH, so checkpoint writes do not fire the file arrival trigger
+CITY_LANDING_PATH = "/Volumes/workspace/open_meteo/landing/cities/"
+# Outside CITY_LANDING_PATH, so checkpoint writes do not fire the file trigger
 CHECKPOINT_PATH = "/Volumes/workspace/open_meteo/landing/_checkpoints/dim_city/"
 CITY_DIM_TABLE = "workspace.open_meteo.dim_city"
-
 
 # Columns read from the uploaded files; any others are ignored
 INPUT_SCHEMA = StructType(
@@ -51,6 +48,7 @@ INPUT_SCHEMA = StructType(
         StructField("country_code", StringType()),
     ]
 )
+
 CITY_SCHEMA = StructType(
     [
         StructField("id", LongType(), False),
@@ -66,6 +64,7 @@ CITY_SCHEMA = StructType(
 )
 
 
+@with_logging()
 def merge_new_cities(batch: DataFrame, batch_id: int) -> None:
     """Geocode the cities of one Auto Loader batch and merge them into dim_city.
 
@@ -83,7 +82,8 @@ def merge_new_cities(batch: DataFrame, batch_id: int) -> None:
 
     # Each Row is (name, country_code), in INPUT_SCHEMA order
     geocode = run_sync(geocode_cities(rows))
-    log.info(geocode)
+    log.info("Geocode results: %s", geocode)
+
     missing = [city for city, match in geocode.items() if match is None]
     if len(missing) > 0:
         log.warning("No geocoding match for %s", missing)
@@ -104,6 +104,7 @@ def merge_new_cities(batch: DataFrame, batch_id: int) -> None:
     )
 
 
+@with_logging()
 def main() -> None:
     """Load every city file not processed yet into dim_city."""
     spark = SparkSession.builder.getOrCreate()
@@ -122,13 +123,21 @@ def main() -> None:
         .load(CITY_LANDING_PATH)
     )
 
-    (
+    query = (
         new_cities.writeStream.foreachBatch(merge_new_cities)
         .option("checkpointLocation", CHECKPOINT_PATH)
         .trigger(availableNow=True)
         .start()
-        .awaitTermination()
     )
+    query.awaitTermination()
+
+    # Logged here because output from inside foreachBatch may not reach the
+    # task output on serverless
+    progress = query.recentProgress
+    if len(progress) == 0:
+        log.info("No new city files")
+    for batch in progress:
+        log.info("Batch %d: %d rows", batch.batchId, batch.numInputRows)
 
 
 if __name__ == "__main__":
