@@ -17,6 +17,7 @@ variables:
 artifacts:
   open_meteo_whl:
     type: whl
+    build: pypa
     path: .
 
 sync:
