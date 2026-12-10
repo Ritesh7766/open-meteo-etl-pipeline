@@ -63,7 +63,10 @@ resources:
             file:
               path: ../madellion/silver/enrich_forecast.sql
             parameters:
-              target_catalog: "{{job.parameters.target_catalog}}"
+              target_table: "{{job.parameters.target_catalog}}.open_meteo.silver_city_forecast_enriched"
+              forecast_table: "{{job.parameters.target_catalog}}.open_meteo.silver_hourly_forecast"
+              grid_map_table: "{{job.parameters.target_catalog}}.open_meteo.silver_city_grid_map"
+              weather_code_table: "{{job.parameters.target_catalog}}.open_meteo.dim_weather_code"
 
         - task_key: gold_daily_metrics
           depends_on:
@@ -75,7 +78,8 @@ resources:
             file:
               path: ../madellion/gold/city_daily_metrics.sql
             parameters:
-              target_catalog: "{{job.parameters.target_catalog}}"
+              source_table: "{{job.parameters.target_catalog}}.open_meteo.silver_city_forecast_enriched"
+              target_table: "{{job.parameters.target_catalog}}.open_meteo.gold_city_daily"
 
         - task_key: gold_daily_rankings
           depends_on:
@@ -100,7 +104,8 @@ resources:
             file:
               path: ../madellion/gold/city_weekly_metrics.sql
             parameters:
-              target_catalog: "{{job.parameters.target_catalog}}"
+              source_table: "{{job.parameters.target_catalog}}.open_meteo.gold_city_daily"
+              target_table: "{{job.parameters.target_catalog}}.open_meteo.gold_city_weekly"
 
         - task_key: gold_weekly_rankings
           depends_on:
