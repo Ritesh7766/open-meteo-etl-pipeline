@@ -1,0 +1,115 @@
+resources:
+  jobs:
+    # 1. Main ETL DAG — runs every day at 00:00 UTC
+    meteo_weather_forecast_etl:
+      name: "[${bundle.target}] meteo-weather-forecast-etl"
+      schedule:
+        quartz_cron_expression: "0 0 0 * * ?"
+        timezone_id: UTC
+      environments:
+        - environment_key: default
+          spec:
+            client: "3"
+            dependencies:
+              - ../dist/*.whl
+      tasks:
+        - task_key: bronze_ingest_hourly_forecast
+          environment_key: default
+          spark_python_task:
+            python_file: ../madellion/bronze/ingest_forecast.py
+
+        - task_key: silver_dedup_hourly_forecast
+          depends_on:
+            - task_key: bronze_ingest_hourly_forecast
+          environment_key: default
+          spark_python_task:
+            python_file: ../madellion/silver/dedup_forecast.py
+
+        - task_key: silver_map_to_nearest_city
+          depends_on:
+            - task_key: silver_dedup_hourly_forecast
+          environment_key: default
+          spark_python_task:
+            python_file: ../madellion/silver/map_city_to_grid.py
+
+        - task_key: silver_merge_enriched_forecast
+          depends_on:
+            - task_key: silver_dedup_hourly_forecast
+            - task_key: silver_map_to_nearest_city
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../madellion/silver/enrich_forecast.sql
+
+        - task_key: gold_daily_metrics
+          depends_on:
+            - task_key: silver_merge_enriched_forecast
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../madellion/gold/city_daily_metrics.sql
+
+        - task_key: gold_daily_rankings
+          depends_on:
+            - task_key: gold_daily_metrics
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../madellion/gold/city_rankings.sql
+            parameters:
+              source_table: workspace.open_meteo.gold_city_daily
+              target_table: workspace.open_meteo.gold_city_daily_ranking
+
+        - task_key: gold_weekly_metrics
+          depends_on:
+            - task_key: gold_daily_metrics
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../madellion/gold/city_weekly_metrics.sql
+
+        - task_key: gold_weekly_rankings
+          depends_on:
+            - task_key: gold_weekly_metrics
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../madellion/gold/city_rankings.sql
+            parameters:
+              source_table: workspace.open_meteo.gold_city_weekly
+              target_table: workspace.open_meteo.gold_city_weekly_ranking
+
+    # 2. Table-update trigger — runs the ETL job whenever dim_city updates
+    meteo_forecast_on_city_update:
+      name: "[${bundle.target}] meteo-forecast-on-city-update"
+      trigger:
+        table_update:
+          table_names:
+            - workspace.open_meteo.dim_city
+      tasks:
+        - task_key: trigger_weather_forecast_etl
+          run_job_task:
+            job_id: ${resources.jobs.meteo_weather_forecast_etl.id}
+
+    # 3. References job — triggered on Parquet upload to the landing Volume
+    open_meteo_references:
+      name: "[${bundle.target}] open-meteo-references"
+      trigger:
+        file_arrival:
+          url: ${var.landing_cities_path}
+      environments:
+        - environment_key: default
+          spec:
+            client: "3"
+            dependencies:
+              - ../dist/*.whl
+      tasks:
+        - task_key: create_dim_city
+          environment_key: default
+          spark_python_task:
+            python_file: ../madellion/references/dim_cities.py
+
+        - task_key: create_dim_weather_code
+          environment_key: default
+          spark_python_task:
+            python_file: ../madellion/references/dim_weather_code.py

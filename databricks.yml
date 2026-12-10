@@ -1,0 +1,45 @@
+bundle:
+  name: open-meteo-etl
+
+include:
+  - resources/*.yml
+
+variables:
+  warehouse_id:
+    description: SQL warehouse ID resolved by name in the target workspace
+    lookup:
+      warehouse: Serverless Starter Warehouse
+  landing_cities_path:
+    description: Unity Catalog Volume path watched for new city Parquet files
+  checkpoint_path:
+    description: Auto Loader checkpoint path outside the landing directory
+
+artifacts:
+  open_meteo_whl:
+    type: whl
+    path: .
+
+sync:
+  exclude:
+    - experiments/**
+    - tests/**
+    - .venv/**
+    - .pre-commit-config.yaml
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      profile: open-meteo-dev
+    variables:
+      landing_cities_path: /Volumes/workspace/open_meteo/landing_dev/cities/
+      checkpoint_path: /Volumes/workspace/open_meteo/landing_dev/_checkpoints/dim_city/
+
+  prod:
+    mode: production
+    workspace:
+      profile: open-meteo-prod
+    variables:
+      landing_cities_path: /Volumes/workspace/open_meteo/landing_prod/cities/
+      checkpoint_path: /Volumes/workspace/open_meteo/landing_prod/_checkpoints/dim_city/
