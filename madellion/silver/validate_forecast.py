@@ -70,7 +70,7 @@ def main() -> None:
     query.awaitTermination()
 
     for progress in query.recentProgress:
-        log.info("Batch %d: %d rows", progress["batchID"], progress["numInputRows"])
+        log.info("Batch %d: %d rows", progress["batchId"], progress["numInputRows"])
 
     # 2. Warn if the latest fetch of a location is missing hours
     bronze = spark.table(bronze_table)
