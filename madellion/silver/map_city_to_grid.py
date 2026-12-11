@@ -186,7 +186,7 @@ def main() -> None:
     )
     query.awaitTermination()
     for progress in query.recentProgress:
-        log.info("Batch %d: %d changed cities", progress.batchId, progress.numInputRows)
+        log.info("Batch %d: %d changed cities", progress["batchId"], progress["numInputRows"])
 
 
 if __name__ == "__main__":
