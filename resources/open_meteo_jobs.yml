@@ -78,7 +78,8 @@ resources:
             file:
               path: ../madellion/silver/latest_enriched_forecast.sql
             parameters:
-              target_catalog: "{{job.parameters.target_catalog}}"
+              source_table: "{{job.parameters.target_catalog}}.open_meteo.silver_city_forecast_enriched"
+              target_view: "{{job.parameters.target_catalog}}.open_meteo.silver_city_forecast_latest"
 
         - task_key: gold_daily_metrics
           depends_on:
