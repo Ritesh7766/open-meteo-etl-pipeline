@@ -44,7 +44,6 @@ def is_valid() -> Column:
     )
 
 
-
 def main() -> None:
     """Append the new bronze rows to silver and rejects."""
     catalog = sys.argv[1]
@@ -59,7 +58,7 @@ def main() -> None:
         """Append the valid rows of one batch to silver, the rest to rejects."""
         batch.filter(is_valid()).write.mode("append").saveAsTable(silver_table)
         batch.filter(~is_valid()).write.mode("append").saveAsTable(rejects_table)
-    
+
     # 1. Process only the bronze rows added since the last run
     query = (
         spark.readStream.table(bronze_table)
