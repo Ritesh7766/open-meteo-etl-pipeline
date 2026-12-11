@@ -117,6 +117,7 @@ def main() -> None:
         DeltaTable.createIfNotExists(spark)
         .tableName(CITY_DIM_TABLE)
         .addColumns(CITY_SCHEMA)
+        .property("delta.enableChangeDataFeed", "true")
         .execute()
     )
 
