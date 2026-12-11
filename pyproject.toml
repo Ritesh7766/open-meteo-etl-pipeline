@@ -19,7 +19,9 @@ dev = [
     "ruff",
     "mypy",
     "sqlfluff",
-    "delta-spark",
+    # Match Databricks serverless (PySpark 4) so the scripts type-check
+    "pyspark>=4.0",
+    "delta-spark>=4.0",
     "pytest",
     "pytest-asyncio",
     "databricks-sdk",
@@ -47,15 +49,9 @@ line-length = 100
 target-version = "py312"
 extend-exclude = ["experiments"]
 force-exclude = true
-# Globals that Databricks injects into notebooks
-builtins = ["spark", "dbutils", "display"]
 
 [tool.ruff.lint]
 select = ["F", "E", "W", "I"]
-
-[tool.ruff.lint.per-file-ignores]
-# Imports mid-notebook are normal
-"madellion/**" = ["E402"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["open_meteo"]
@@ -76,8 +72,6 @@ warn_return_any = true
 warn_unreachable = true
 warn_unused_ignores = true
 ignore_missing_imports = true
-# Notebooks use top-level `await` (valid in Databricks, not in plain Python)
-disable_error_code = ["top-level-await"]
 
 # -----------------------------------------------------------------------------
 # SQL formatting and linting
@@ -89,11 +83,14 @@ dialect = "databricks"
 templater = "placeholder"
 max_line_length = 100
 
-# Values for :named parameters, used only while linting
+# Values for every :named parameter in the .sql files, used only while linting
 [tool.sqlfluff.templater.placeholder]
 param_style = "colon"
-source_table = "'workspace.open_meteo.gold_city_daily'"
-target_table = "'workspace.open_meteo.gold_city_daily_ranking'"
+source_table = "'open_meteo_dev.open_meteo.gold_city_daily'"
+target_table = "'open_meteo_dev.open_meteo.gold_city_daily_ranking'"
+forecast_table = "'open_meteo_dev.open_meteo.silver_hourly_forecast'"
+grid_map_table = "'open_meteo_dev.open_meteo.silver_city_grid_map'"
+weather_code_table = "'open_meteo_dev.open_meteo.dim_weather_code'"
 
 [tool.sqlfluff.rules.capitalisation.keywords]
 capitalisation_policy = "upper"
